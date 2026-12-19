@@ -98,8 +98,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         guard st == noErr, AudioDeviceStart(e.id, proc) == noErr else { parar(); js("nativoErro('O macOS não abriu esta entrada de áudio. Confira se a interface está ligada.')"); return }
         js("nativoInicio(\(n),\(r),\(texto(e.nome)),\(texto(E.map { ["id": Int($0.id), "nome": $0.nome, "n": $0.canais] as [String: Any] })),\(e.id))")
     }
+    var quadros = 0, picos = [Int16](), seg = 0
     func enviar(_ minimo: Int) {
         guard N > 0, bloco.count >= minimo * N else { return }
+        if auto { // registro por segundo do que o macOS entregou
+            if picos.count != N { picos = [Int16](repeating: 0, count: N) }
+            for (i, v) in bloco.enumerated() where v > picos[i % N] { picos[i % N] = v }
+            quadros += bloco.count / N
+            if quadros / 48000 > seg { seg = quadros / 48000; print("AUDIO", seg, picos.prefix(12).map { String($0) }.joined(separator: ",")); fflush(stdout); picos = [Int16](repeating: 0, count: N) }
+        }
         let d = bloco.withUnsafeBytes { Data($0) }; bloco.removeAll(keepingCapacity: true)
         js("nativoAudio('\(d.base64EncodedString())',\(N))")
     }
@@ -121,6 +128,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         passo(1, "document.getElementById('live').click();1")
         passo(3, "document.getElementById('learn').click();document.getElementById('msg').textContent+'|'+document.querySelectorAll('#bars>div').length")
         passo(15.5, "document.getElementById('msg').textContent+'|'+[...document.querySelectorAll('#chs select')].map(s=>s.value).join()")
+        for t in 16...28 { passo(Double(t), "document.getElementById('msg').textContent+'|'+[...document.querySelectorAll('#bars i')].slice(0,12).map(x=>parseInt(x.style.height)||0).join()+'|'+document.hidden") }
         passo(29, "document.getElementById('msg').textContent+'|'+document.getElementById('drum').textContent")
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
             w.takeSnapshot(with: nil) { i, _ in
