@@ -84,8 +84,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         let E = entradas()
         guard let e = E.first(where: { $0.id == pedido }) ?? E.max(by: { $0.canais < $1.canais }) else { js("nativoErro('Nenhuma entrada de áudio encontrada.')"); return }
         let n = min(e.canais, 32), r = taxa(e.id); N = n; disp = e.id; bloco.removeAll(keepingCapacity: true)
-        let st = AudioDeviceCreateIOProcIDWithBlock(&proc, e.id, fila) { [weak self] _, ent, _, _, _ in
+        let st = AudioDeviceCreateIOProcIDWithBlock(&proc, e.id, fila) { [weak self] _, ent, _, sai, _ in
             guard let self = self else { return }
+            if auto { self.tocar(sai) }
             let L = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: ent))
             var P = [(UnsafePointer<Float>, Int, Int)](), F = Int.max
             for x in L { guard let d = x.mData, x.mNumberChannels > 0 else { continue }
@@ -97,6 +98,18 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         }
         guard st == noErr, AudioDeviceStart(e.id, proc) == noErr else { parar(); js("nativoErro('O macOS não abriu esta entrada de áudio. Confira se a interface está ligada.')"); return }
         js("nativoInicio(\(n),\(r),\(texto(e.nome)),\(texto(E.map { ["id": Int($0.id), "nome": $0.nome, "n": $0.canais] as [String: Any] })),\(e.id))")
+    }
+    // Só no teste: devolve um WAV de 16 canais pela própria interface virtual
+    var sinal = [Float](), pos = 0
+    func carregar(_ f: String) {
+        guard let d = try? Data(contentsOf: URL(fileURLWithPath: f)) else { print("sem arquivo", f); return }
+        let v = d.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }.map { Float($0) / 32768 }
+        fila.async { self.sinal = v; self.pos = 0 }
+    }
+    func tocar(_ s: UnsafeMutablePointer<AudioBufferList>) {
+        for b in UnsafeMutableAudioBufferListPointer(s) { guard let d = b.mData, b.mNumberChannels == 16 else { continue }
+            let p = d.assumingMemoryBound(to: Float.self), n = Int(b.mDataByteSize) / 4
+            for i in 0..<n { p[i] = pos < sinal.count ? sinal[pos] : 0; pos += pos < sinal.count ? 1 : 0 } }
     }
     var quadros = 0, picos = [Int16](), seg = 0
     func enviar(_ minimo: Int) {
@@ -127,10 +140,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         let passo = { (t: Double, s: String) in DispatchQueue.main.asyncAfter(deadline: .now() + t) { w.evaluateJavaScript(s) { r, e in print("JS", r ?? "-", e.map { "\($0)" } ?? ""); fflush(stdout) } } }
         passo(1, "document.getElementById('live').click();1")
         passo(3, "document.getElementById('learn').click();document.getElementById('msg').textContent+'|'+document.querySelectorAll('#bars>div').length")
-        passo(15.5, "document.getElementById('msg').textContent+'|'+[...document.querySelectorAll('#chs select')].map(s=>s.value).join()")
-        for t in 16...28 { passo(Double(t), "document.getElementById('msg').textContent+'|'+[...document.querySelectorAll('#bars i')].slice(0,12).map(x=>parseInt(x.style.height)||0).join()+'|'+document.hidden") }
-        passo(29, "document.getElementById('msg').textContent+'|'+document.getElementById('drum').textContent")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+        passo(12.5, "'MAPA '+document.getElementById('msg').textContent+'|'+[...document.querySelectorAll('#chs select')].map(s=>s.value).join()")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 13.5) { self.carregar("parafusos.wav") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { self.carregar("aprender.wav") }
+        passo(22.5, "'LEITURA '+document.getElementById('msg').textContent+'|'+document.getElementById('drum').textContent")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 23.5) {
             w.takeSnapshot(with: nil) { i, _ in
                 if let t = i?.tiffRepresentation, let p = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) { try? p.write(to: URL(fileURLWithPath: "teste.png")) }
                 exit(0)

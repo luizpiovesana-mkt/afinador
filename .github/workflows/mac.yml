@@ -14,17 +14,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: mac/build.sh
       - name: Teste com interface virtual de 16 entradas
-        continue-on-error: true
         run: |
           brew install --cask blackhole-16ch || true
-          brew install sox || true
           sudo killall coreaudiod || true; sleep 4
           python3 mac/sinal.py
-          (build/Afinador.app/Contents/MacOS/Afinador --teste > teste.txt 2>&1) & P=$!
-          sleep 6.5; echo "PLAY1 $(date +%T)"; AUDIODEV="BlackHole 16ch" play -q aprender.wav || echo falhou1
-          sleep 3; echo "PLAY2 $(date +%T)"; AUDIODEV="BlackHole 16ch" play -q parafusos.wav 2>play.txt || echo falhou2; echo "FIM2 $(date +%T)"
-          for i in $(seq 25); do kill -0 $P 2>/dev/null || break; sleep 1; done; kill $P 2>/dev/null || true
-          cat play.txt >> teste.txt; cat teste.txt
+          build/Afinador.app/Contents/MacOS/Afinador --teste > teste.txt 2>&1 || true
+          cat teste.txt
+          grep -q '|1,2,3,0,8,7' teste.txt
+          grep 'LEITURA' teste.txt | grep '1961' | grep '1902' | grep '2033' | grep '1994' | grep '1785' | grep -q '1976'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: teste, path: "teste.*", if-no-files-found: ignore }
