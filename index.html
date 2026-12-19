@@ -30,6 +30,7 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:500}.row{display:flex;fl
 #drum text{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:700;text-anchor:middle}
 .side{display:grid;gap:12px}.main{background:var(--hit);color:#23090f;border-color:var(--hit);font-size:17px;min-height:52px}
 .side .btn:not(.main),.side button:not(.main){background:transparent;color:#fff;border-color:#ffffff80}.side input[type=number]{width:112px}
+#chbox{display:grid;gap:10px;border:1.5px solid #ffffff60;border-radius:10px;padding:14px}#chs{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}#chs select{color:var(--ink)}#bars{display:flex;gap:4px;height:64px}#bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px;line-height:1.4}#bars i{display:block;background:#ffffff80;border-radius:3px 3px 0 0;min-height:2px}#bars .on{font-weight:700}#bars .on i{background:var(--hit)}
 #msg{min-height:24px;font-weight:500}#todo{background:var(--bg);color:var(--ink);border-radius:10px;padding:16px;display:grid;gap:10px}
 #todo ol{margin:0;padding:0;list-style:none;display:grid;gap:4px}#todo li{display:grid;grid-template-columns:3.2em 1fr auto;gap:8px;border-top:1px solid var(--line);padding-top:4px}
 .low{color:light-dark(var(--low),#83b8ff)}.high{color:light-dark(var(--high),#ffa262)}.ok{color:light-dark(var(--ok),#6bd6a0)}
@@ -43,6 +44,7 @@ label.f{display:grid;gap:4px;font-size:14px;font-weight:500}.row{display:flex;fl
 <div class="seg" id="seg"></div>
 <p id="how"></p>
 <div id="devrow" hidden><label class="f">Entrada de áudio<select id="dev"></select></label></div>
+<div id="chbox" hidden><b>Microfone de cada tambor</b><div id="bars" aria-hidden="true"></div><p id="chmsg"></p><div id="chs"></div><button id="learn">Detectar batendo em cada tambor</button></div>
 <label class="btn main" id="recl">Gravar batidas<input class="vh" type="file" id="rec" accept="video/*" capture="environment"></label>
 <label class="btn">Escolher áudio ou vídeo<input class="vh" type="file" id="file" accept="audio/*,video/*,.m4a,.wav,.mp3"></label>
 <p id="msg" role="status" aria-live="polite"></p>
@@ -136,7 +138,7 @@ function turn(p){const a=Math.abs(p);return a<=1.5?'':a<=3?'bem pouco (1/16)':a<
 </script>
 <script>{
 const $=i=>document.getElementById(i),KEY='afinador-rockstar-2';
-const DEF=()=>({style:'classic',iv:'auto',sus:'auto',shift:0,hi:true,toms:[{id:'t1',d:12,l:6},{id:'t2',d:13,l:6},{id:'t3',d:16,l:8}],kick:{id:'kick',d:22,l:8},snares:[{id:'sp',name:'Pearl Chad Smith 14"',l:10},{id:'sa',name:'Tama Rockstar 14x5,5',l:8}],sn:'sp',adj:{},cal:{},read:{},star:false,auto:true,cur:'t1',side:'b',sel:0});
+const DEF=()=>({style:'classic',iv:'auto',sus:'auto',shift:0,hi:true,toms:[{id:'t1',d:12,l:6},{id:'t2',d:13,l:6},{id:'t3',d:16,l:8}],kick:{id:'kick',d:22,l:8},snares:[{id:'sp',name:'Pearl Chad Smith 14"',l:10},{id:'sa',name:'Tama Rockstar 14x5,5',l:8}],sn:'sp',adj:{},cal:{},read:{},star:false,auto:true,ch:{},cur:'t1',side:'b',sel:0});
 let S=DEF(),P,hist=[],cand=[],ac,now=null,spec=null;
 const fmt=f=>f>=100?Math.round(f):f.toFixed(1).replace('.',','),act=()=>[...S.toms.slice().sort((a,b)=>a.d-b.d),S.snares.find(s=>s.id===S.sn),S.kick],cur=()=>act().find(d=>d.id===S.cur)||act()[0];
 const isS=d=>S.snares.includes(d),name=d=>d===S.kick?'Bumbo '+d.d+'"':isS(d)?'Caixa':(d.d>=14?'Surdo ':'Tom ')+d.d+'"';
@@ -180,7 +182,7 @@ function draw(){P=plan(S);if(!act().some(d=>d.id===S.cur))S.cur=act()[0].id;cons
  $('seg').innerHTML=[['b','Batedeira'],['r','Resposta'],['c','Nota do tambor']].map(([k,t])=>`<button data-s="${k}" aria-pressed="${S.side===k}">${t}</button>`).join('');
  $('how').textContent=S.side==='c'?`Uma batida no centro, com o tambor suspenso. Alvo: ${nm(P[d.id].m)}, ${fmt(tgt())} Hz.`:`Bata perto de cada parafuso ${S.star?'em estrela':'em sentido horário'}, começando no nº ${S.sel+1}: ${seq(d.l,S.star).map(i=>i+1).join(' · ')}.`;
  $('peaks').innerHTML=cand.length>1?'<span>Leitura estranha? Outros picos:</span>'+cand.slice(0,4).map(c=>`<button data-f="${c.f}">${fmt(c.f)} Hz</button>`).join(''):'';
- $('order').textContent='Ordem: '+(S.star?'estrela':'horária');$('auto').textContent='Avançar sozinho: '+(S.auto?'sim':'não');$('auto').hidden=$('live').hidden;$('clear').textContent=S.side==='c'?'Limpar nota':'Limpar pele';
+ chui();$('order').textContent='Ordem: '+(S.star?'estrela':'horária');$('auto').textContent='Avançar sozinho: '+(S.auto?'sim':'não');$('auto').hidden=$('live').hidden;$('clear').textContent=S.side==='c'?'Limpar nota':'Limpar pele';
  dial();drum();todo();notes();save()}
 function notes(){const st=ST[S.style];$('desc').textContent=st[1]+': '+st[7];
  $('list').innerHTML=act().map(x=>{const t=P[x.id];return`<div class="dr"><div><b>${name(x)}</b>${isS(x)?`<div class="mut">${x.name}</div>`:''}</div><div class="step"><button data-a="${x.id}" data-v="-1" aria-label="${name(x)}: meio tom abaixo">−</button><span class="n">${nm(t.m)}</span><button data-a="${x.id}" data-v="1" aria-label="${name(x)}: meio tom acima">+</button></div><div class="lug">${[['f','Tambor'],['b','Batedeira'],['r','Resposta']].map(([k,n])=>`<button data-h="${x.id},${k}" aria-label="Ouvir ${n}, ${name(x)}">${n} <b>${fmt(t[k])}</b></button>`).join('')}${t.warn?`<span class="warn high" style="white-space:normal">${t.warn}</span>`:''}${S.cal[x.id]?`<button data-u="${x.id}">Calibrado. Desfazer</button>`:''}</div></div>`}).join('');
@@ -224,20 +226,46 @@ const target=()=>hear(cur(),S.side==='c'?'f':S.side),endLoop=()=>{clearInterval(
 $('tone').onclick=target;$('loop').onclick=()=>{if(loop)return endLoop();target();loop=setInterval(()=>{if(!(live&&live.busy))target()},2900);$('loop').textContent='Parar repetição';$('loop').setAttribute('aria-pressed','true')};
 $('kitplay').onclick=async()=>{await wake();act().forEach((d,i)=>voice(P[d.id].f,true,isS(d),i*.6,1))};
 const lim=()=>{const t=tgt();let lo=S.side==='c'?.6:.72,hi=S.side==='c'?1.6:1.55;const a=S.side!=='c'&&avg(R(cur().id)[S.side]);return a&&live?[Math.min(a*.8,t*.85),Math.max(a*1.25,t*1.15),a]:[t*lo,t*hi,t]};
-async function load(f){if(!f)return;say('Analisando…');try{const a=ctx(),b=await a.decodeAudioData(await f.arrayBuffer()),x=new Float32Array(b.length);for(let c=0;c<b.numberOfChannels;c++){const y=b.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=y[i]/b.numberOfChannels}
+async function load(f){if(!f)return;say('Analisando…');try{const a=ctx(),b=await a.decodeAudioData(await f.arrayBuffer()),x=new Float32Array(b.length),only=b.numberOfChannels>2?S.ch[slot(cur())]:null;if(only!=null&&only<b.numberOfChannels)x.set(b.getChannelData(only));else for(let c=0;c<b.numberOfChannels;c++){const y=b.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=y[i]/b.numberOfChannels}
   await new Promise(r=>setTimeout(r,30));const H=hits(x,b.sampleRate,...lim()),d=cur();if(!H.length)return say('Não achei batidas. Grave mais perto do tambor, com 1 segundo entre elas.');snap();
   if(S.side==='c'){put(H[0][0].f,H[0]);say('Nota do tambor medida.')}else{const n=Math.min(H.length,d.l);for(let i=0;i<n;i++){lastSel=S.sel;put(H[i][0].f,i===n-1?H[i]:[]);next()}say(H.length===d.l?`${d.l} batidas, ${d.l} parafusos medidos.`:H.length<d.l?`Achei ${H.length} batidas e o tambor tem ${d.l} parafusos. Continue do nº ${S.sel+1}, ou limpe a pele se uma batida do meio falhou.`:`Achei ${H.length} batidas para ${d.l} parafusos e usei as ${d.l} primeiras. Confira se não houve batida extra.`)}draw()}
  catch(e){say('Não consegui ler o áudio deste arquivo. Grave no app Gravador (m4a) e use "Escolher áudio ou vídeo".')}}
 for(const i of['rec','file'])$(i).onchange=e=>{load(e.target.files[0]);e.target.value=''};
-let live=null;
-async function start(id){stop();try{try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,...(id?{deviceId:{exact:id}}:{})}}),a=ctx();await a.resume();const src=a.createMediaStreamSource(s),p=a.createScriptProcessor(1024,2,1);let buf=null,fl=.003,n=0,tick=0;const bar=$('lvl').firstElementChild;$('lvl').hidden=false;
-  live={s,src,p};p.onaudioprocess=e=>{const l=e.inputBuffer.getChannelData(0),r=e.inputBuffer.getChannelData(1),x=new Float32Array(l.length);let q=0;for(let i=0;i<x.length;i++){x[i]=l[i]+r[i];q+=x[i]*x[i]}q=Math.sqrt(q/x.length);if(tick++%2===0)bar.style.width=Math.max(0,Math.min(100,(20*Math.log10(q+1e-6)+60)*1.8))+'%';if(a.currentTime<quiet){buf=null;live.busy=false;return}
-   if(buf){buf.push(x);n+=x.length;const end=n>a.sampleRate*.66;if(end||(n>a.sampleRate*.15&&tick%3===0)){const y=new Float32Array(n);let o=0;for(const z of buf){y.set(z,o);o+=z.length}if(!end){const k=peaksOf(y.subarray(Math.round(a.sampleRate*.035)),a.sampleRate,...lim());if(k.length){now=k[0].f;spec=k.spec;needle()}return}buf=null;live.busy=false;fl=Math.max(fl,q);const k=peaksOf(y.subarray(Math.round(a.sampleRate*.045)),a.sampleRate,...lim());if(k.length){snap();lastSel=S.sel;put(k[0].f,k);say((S.side==='c'?'Centro':'Parafuso '+(S.sel+1))+': '+fmt(k[0].f)+' Hz');if(S.side!=='c'&&S.auto)next();draw()}}}
-   else if(q>Math.max(.012,fl*5)){buf=[x];n=x.length;live.busy=true}else fl=fl*.95+q*.05};
+let live=null,queue=null;
+const slot=d=>isS(d)?'sn':d.id,chan=()=>{const c=S.ch[slot(cur())];return live&&c!=null&&c<live.N?c:null};
+function chui(){const N=live?live.N:0,d=cur();$('chbox').hidden=!live||(N<3&&!/tascam|us-?\d|interface|usb/i.test(live.label));if($('chbox').hidden)return;
+ if($('bars').children.length!==N)$('bars').innerHTML=Array.from({length:N},(_,i)=>`<div><i></i>${i+1}</div>`).join('');
+ [...$('bars').children].forEach((b,i)=>b.className=i===(queue?-1:chan())?'on':'');
+ $('chmsg').textContent=N<3?'Este navegador só entregou '+N+(N>1?' entradas':' entrada')+' da interface. Para usar todas, abra este mesmo endereço no Firefox.':queue?'Bata uma vez no centro: '+name(queue[0])+'.':chan()==null?name(d)+' ainda sem entrada: uso a mais alta.':'Ouvindo só a entrada '+(chan()+1)+', '+name(d)+'.';
+ $('chs').hidden=$('learn').hidden=N<3;$('learn').textContent=queue?'Cancelar detecção':'Detectar batendo em cada tambor';
+ $('chs').innerHTML=act().map(x=>`<label class="f">${name(x)}<select id="ch-${slot(x)}" data-ch="${slot(x)}">${opts([['','Mais alta'],...Array.from({length:N},(_,i)=>[i,'Entrada '+(i+1)])],S.ch[slot(x)]??'')}</select></label>`).join('')}
+$('chs').onchange=e=>{const k=e.target.dataset.ch;if(e.target.value==='')delete S.ch[k];else S.ch[k]=+e.target.value;save();chui()};
+$('learn').onclick=()=>{queue=queue?null:act();say('');chui()};
+function learned(i){const d=queue.shift(),o=act().find(x=>x!==d&&S.ch[slot(x)]===i);S.ch[slot(d)]=i;say(name(d)+': entrada '+(i+1)+'.'+(o?' Atenção: é a mesma entrada de '+name(o)+'. Confira abaixo.':''));if(!queue.length){queue=null;say($('msg').textContent+' Todos os tambores associados.')}save();chui()}
+async function start(id){stop();try{try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:32},...(id?{deviceId:{exact:id}}:{})}}),tr=s.getAudioTracks()[0],set=tr.getSettings();
+  let a,src=null;
+  for(const q of[0,48000,44100,96000]){ // taxa diferente da interface pode recusar ou travar: tenta a próxima
+   let t;try{t=q?new AudioContext({sampleRate:q}):ctx();const m=t.createMediaStreamSource(s);if(await Promise.race([t.resume().then(()=>1),new Promise(r=>setTimeout(r,1800))])&&t.state==='running'){a=t;src=m;break}}catch(x){}
+   try{t?.close()}catch(x){}if(t===ac)ac=null}
+  if(!src){s.getTracks().forEach(t=>t.stop());throw Error('audio')}ac=a;
+  const N=Math.max(1,Math.min(32,set.channelCount||2)),p=a.createScriptProcessor(N>2?4096:1024,N,1);p.channelCount=N;p.channelCountMode='explicit';p.channelInterpretation='discrete';
+  let buf=null,n=0,tick=0,pick=0;const fl=new Float32Array(N).fill(.003),sum=new Float32Array(N);const bar=$('lvl').firstElementChild;$('lvl').hidden=false;const pc=q=>Math.max(0,Math.min(100,(20*Math.log10(q+1e-6)+60)*1.8));
+  live={s,src,p,N,label:tr.label};p.onaudioprocess=e=>{const X=[],Q=[];for(let c=0;c<N;c++){const x=new Float32Array(e.inputBuffer.getChannelData(c));let q=0;for(const v of x)q+=v*v;X.push(x);Q.push(Math.sqrt(q/x.length))}
+   const top=()=>Q.reduce((m,q,i)=>q>Q[m]?i:m,0),c=queue?null:chan(),k0=buf?pick:c??top();
+   if(tick++%2===0){bar.style.width=pc(Q[k0])+'%';if(!$('chbox').hidden){const B=$('bars').children;for(let i=0;i<B.length&&i<N;i++)B[i].firstChild.style.height=pc(Q[i])*.42+'px'}}
+   if(a.currentTime<quiet){buf=null;live.busy=false;return}
+   if(buf){const x=X[pick];buf.push(X);n+=x.length;for(let i=0;i<N;i++)sum[i]+=Q[i]*Q[i];
+    if(queue){if(n>a.sampleRate*.5){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);buf=null;live.busy=false;learned(m)}return}
+    const end=n>a.sampleRate*.66;if(end||(n>a.sampleRate*.15&&(N>2||tick%3===0))){if(c==null){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;pick=m}else pick=c;const y=new Float32Array(n);let o=0;for(const z of buf){y.set(z[pick],o);o+=z[pick].length}
+     const k=peaksOf(y.subarray(Math.round(a.sampleRate*(end?.045:.035))),a.sampleRate,...lim());
+     if(!end){if(k.length){now=k[0].f;spec=k.spec;needle()}return}
+     buf=null;live.busy=false;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);
+     if(k.length){snap();lastSel=S.sel;put(k[0].f,k);say((S.side==='c'?'Centro':'Parafuso '+(S.sel+1))+': '+fmt(k[0].f)+' Hz'+(N>2?' (entrada '+(pick+1)+')':''));if(S.side!=='c'&&S.auto)next();draw()}}}
+   else if(Q[k0]>Math.max(.008,fl[k0]*5)){pick=k0;sum.fill(0);buf=[X];n=X[0].length;live.busy=true}else for(let i=0;i<N;i++)fl[i]=fl[i]*.95+Q[i]*.05};
   src.connect(p);p.connect(a.destination);$('live').textContent='Desligar microfone';try{live.lock=await navigator.wakeLock?.request('screen')}catch(e){}say('Ouvindo. Bata no ponto marcado em amarelo.');
-  const D=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');$('dev').innerHTML=D.map((d,i)=>{const o=new Option(d.label||'Entrada '+(i+1),d.deviceId);if(d.deviceId===s.getAudioTracks()[0].getSettings().deviceId)o.setAttribute('selected','');return o.outerHTML}).join('');$('devrow').hidden=D.length<2}
+  const D=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');$('dev').innerHTML=D.map((d,i)=>{const o=new Option(d.label||'Entrada '+(i+1),d.deviceId);if(d.deviceId===s.getAudioTracks()[0].getSettings().deviceId)o.setAttribute('selected','');return o.outerHTML}).join('');$('devrow').hidden=D.length<2;chui()}
  catch(e){live=null;say(''+(e.name==='NotAllowedError'?'O microfone está bloqueado para este site. No iPhone: toque no ícone à esquerda do endereço, Ajustes do Site, Microfone, Permitir. No Chrome: ícone ao lado do endereço.':'Nenhum microfone respondeu. Confira a entrada de áudio.')+'')}}
-function stop(){if(!live)return;live.p.onaudioprocess=null;live.p.disconnect();live.src.disconnect();live.s.getTracks().forEach(t=>t.stop());live.lock?.release?.();live=null;$('lvl').hidden=true;$('live').textContent='Ligar microfone'}
+function stop(){if(!live)return;live.p.onaudioprocess=null;live.p.disconnect();live.src.disconnect();live.s.getTracks().forEach(t=>t.stop());live.lock?.release?.();live=null;queue=null;$('chbox').hidden=true;$('lvl').hidden=true;$('live').textContent='Ligar microfone'}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();endLoop()}});
 $('live').onclick=()=>{if(live){stop();say('')}else start()};$('dev').onchange=e=>start(e.target.value);
 let framed=true;try{framed=self!==top}catch(e){}if(!framed&&navigator.mediaDevices?.getUserMedia){$('live').hidden=false;$('recl').hidden=true}else $('frame').hidden=false;
