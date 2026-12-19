@@ -120,9 +120,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         let passo = { (t: Double, s: String) in DispatchQueue.main.asyncAfter(deadline: .now() + t) { w.evaluateJavaScript(s) { r, e in print("JS", r ?? "-", e.map { "\($0)" } ?? ""); fflush(stdout) } } }
         passo(1, "document.getElementById('live').click();1")
         passo(3, "document.getElementById('learn').click();document.getElementById('msg').textContent+'|'+document.querySelectorAll('#bars>div').length")
-        passo(14, "document.getElementById('msg').textContent+'|'+[...document.querySelectorAll('#chs select')].map(s=>s.value).join()")
-        passo(27, "document.getElementById('msg').textContent+'|'+document.getElementById('drum').textContent")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 28) {
+        passo(15.5, "document.getElementById('msg').textContent+'|'+[...document.querySelectorAll('#chs select')].map(s=>s.value).join()")
+        passo(29, "document.getElementById('msg').textContent+'|'+document.getElementById('drum').textContent")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
             w.takeSnapshot(with: nil) { i, _ in
                 if let t = i?.tiffRepresentation, let p = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) { try? p.write(to: URL(fileURLWithPath: "teste.png")) }
                 exit(0)

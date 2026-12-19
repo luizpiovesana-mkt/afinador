@@ -226,29 +226,31 @@ const target=()=>hear(cur(),S.side==='c'?'f':S.side),endLoop=()=>{clearInterval(
 $('tone').onclick=target;$('loop').onclick=()=>{if(loop)return endLoop();target();loop=setInterval(()=>{if(!(live&&live.busy))target()},2900);$('loop').textContent='Parar repetição';$('loop').setAttribute('aria-pressed','true')};
 $('kitplay').onclick=async()=>{await wake();act().forEach((d,i)=>voice(P[d.id].f,true,isS(d),i*.6,1))};
 const lim=()=>{const t=tgt();let lo=S.side==='c'?.6:.72,hi=S.side==='c'?1.6:1.55;const a=S.side!=='c'&&avg(R(cur().id)[S.side]);return a&&live?[Math.min(a*.8,t*.85),Math.max(a*1.25,t*1.15),a]:[t*lo,t*hi,t]};
-async function load(f){if(!f)return;say('Analisando…');try{const a=ctx(),b=await a.decodeAudioData(await f.arrayBuffer()),x=new Float32Array(b.length),only=b.numberOfChannels>2?S.ch[slot(cur())]:null;if(only!=null&&only<b.numberOfChannels)x.set(b.getChannelData(only));else for(let c=0;c<b.numberOfChannels;c++){const y=b.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=y[i]/b.numberOfChannels}
+async function load(f){if(!f)return;say('Analisando…');try{const a=ctx(),b=await a.decodeAudioData(await f.arrayBuffer()),x=new Float32Array(b.length),only=b.numberOfChannels>2?mic():null;if(only!=null&&only<b.numberOfChannels)x.set(b.getChannelData(only));else for(let c=0;c<b.numberOfChannels;c++){const y=b.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=y[i]/b.numberOfChannels}
   await new Promise(r=>setTimeout(r,30));const H=hits(x,b.sampleRate,...lim()),d=cur();if(!H.length)return say('Não achei batidas. Grave mais perto do tambor, com 1 segundo entre elas.');snap();
   if(S.side==='c'){put(H[0][0].f,H[0]);say('Nota do tambor medida.')}else{const n=Math.min(H.length,d.l);for(let i=0;i<n;i++){lastSel=S.sel;put(H[i][0].f,i===n-1?H[i]:[]);next()}say(H.length===d.l?`${d.l} batidas, ${d.l} parafusos medidos.`:H.length<d.l?`Achei ${H.length} batidas e o tambor tem ${d.l} parafusos. Continue do nº ${S.sel+1}, ou limpe a pele se uma batida do meio falhou.`:`Achei ${H.length} batidas para ${d.l} parafusos e usei as ${d.l} primeiras. Confira se não houve batida extra.`)}draw()}
  catch(e){say('Não consegui ler o áudio deste arquivo. Grave no app Gravador (m4a) e use "Escolher áudio ou vídeo".')}}
 for(const i of['rec','file'])$(i).onchange=e=>{load(e.target.files[0]);e.target.value=''};
 let live=null,queue=null;
-const slot=d=>isS(d)?'sn':d.id,chan=()=>{const c=S.ch[slot(cur())];return live&&c!=null&&c<live.N?c:null};
+// cada item: [chave, nome]; a caixa tem um microfone por pele
+const slots=()=>act().flatMap(d=>isS(d)?[['sn','Caixa, batedeira'],['snr','Caixa, resposta']]:[[d.id,name(d)]]);
+const mic=()=>{const d=cur();return isS(d)?(S.side==='r'?S.ch.snr??S.ch.sn:S.ch.sn):S.ch[d.id]},chan=()=>{const c=mic();return live&&c!=null&&c<live.N?c:null};
 function chui(){const N=live?live.N:0,d=cur();$('chbox').hidden=!live||(N<3&&!/tascam|us-?\d|interface|usb/i.test(live.label));if($('chbox').hidden)return;
  if($('bars').children.length!==N)$('bars').innerHTML=Array.from({length:N},(_,i)=>`<div><i></i>${i+1}</div>`).join('');
  [...$('bars').children].forEach((b,i)=>b.className=i===(queue?-1:chan())?'on':'');
- $('chmsg').textContent=N<3?'Este navegador só entregou '+N+(N>1?' entradas':' entrada')+' da interface. Para usar todas, use o app de Mac ou abra este endereço no Firefox.':queue?'Bata uma vez no centro: '+name(queue[0])+'.':chan()==null?name(d)+' ainda sem entrada: uso a mais alta.':'Ouvindo só a entrada '+(chan()+1)+', '+name(d)+'.';
+ $('chmsg').textContent=N<3?'Este navegador só entregou '+N+(N>1?' entradas':' entrada')+' da interface. Para usar todas, use o app de Mac ou abra este endereço no Firefox.':queue?(queue[0][0]==='snr'?'Bata uma vez na pele de baixo: caixa, resposta.':'Bata uma vez no centro: '+queue[0][1]+'.'):chan()==null?name(d)+' ainda sem entrada: uso a mais alta.':'Ouvindo só a entrada '+(chan()+1)+', '+name(d)+(isS(d)?S.side==='r'?', resposta':', batedeira':'')+'.';
  $('chs').hidden=$('learn').hidden=N<3;$('learn').textContent=queue?'Cancelar detecção':'Detectar batendo em cada tambor';
- $('chs').innerHTML=act().map(x=>`<label class="f">${name(x)}<select id="ch-${slot(x)}" data-ch="${slot(x)}">${opts([['','Mais alta'],...Array.from({length:N},(_,i)=>[i,'Entrada '+(i+1)])],S.ch[slot(x)]??'')}</select></label>`).join('')}
+ $('chs').innerHTML=slots().map(([k,n])=>`<label class="f">${n}<select id="ch-${k}" data-ch="${k}">${opts([['',k==='snr'?'Igual à batedeira':'Mais alta'],...Array.from({length:N},(_,i)=>[i,'Entrada '+(i+1)])],S.ch[k]??'')}</select></label>`).join('')}
 $('chs').onchange=e=>{const k=e.target.dataset.ch;if(e.target.value==='')delete S.ch[k];else S.ch[k]=+e.target.value;save();chui()};
-$('learn').onclick=()=>{queue=queue?null:act();say('');chui()};
-function learned(i){const d=queue.shift(),o=act().find(x=>x!==d&&S.ch[slot(x)]===i);S.ch[slot(d)]=i;say(name(d)+': entrada '+(i+1)+'.'+(o?' Atenção: é a mesma entrada de '+name(o)+'. Confira abaixo.':''));if(!queue.length){queue=null;say($('msg').textContent+' Todos os tambores associados.')}save();chui()}
+$('learn').onclick=()=>{queue=queue?null:slots();say('');chui()};
+function learned(i){const[k,n]=queue.shift(),o=slots().find(x=>x[0]!==k&&S.ch[x[0]]===i);S.ch[k]=i;say(n+': entrada '+(i+1)+'.'+(o?' Atenção: é a mesma entrada de '+o[1]+'. Confira abaixo.':''));if(!queue.length){queue=null;say($('msg').textContent+' Todos os microfones associados.')}save();chui()}
 function engine(N,rate){let buf=null,n=0,tick=0,pick=0;const fl=new Float32Array(N).fill(.003),sum=new Float32Array(N);const bar=$('lvl').firstElementChild;$('lvl').hidden=false;const pc=q=>Math.max(0,Math.min(100,(20*Math.log10(q+1e-6)+60)*1.8));
  return X=>{const Q=X.map(x=>{let q=0;for(const v of x)q+=v*v;return Math.sqrt(q/x.length)});
    const top=()=>Q.reduce((m,q,i)=>q>Q[m]?i:m,0),c=queue?null:chan(),k0=buf?pick:c??top();
    if(tick++%2===0){bar.style.width=pc(Q[k0])+'%';if(!$('chbox').hidden){const B=$('bars').children;for(let i=0;i<B.length&&i<N;i++)B[i].firstChild.style.height=pc(Q[i])*.42+'px'}}
    if(ac&&ac.currentTime<quiet){buf=null;live.busy=false;return}
    if(buf){const x=X[pick];buf.push(X);n+=x.length;for(let i=0;i<N;i++)sum[i]+=Q[i]*Q[i];
-    if(queue){if(n>rate*.5){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);buf=null;live.busy=false;learned(m)}return}
+    if(queue){if(n>rate*.5){let m=0;if(queue[0][0]==='snr'&&S.ch.sn!=null)sum[S.ch.sn]=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);buf=null;live.busy=false;learned(m)}return}
     const end=n>rate*.66;if(end||(n>rate*.15&&(N>2||tick%3===0))){if(c==null){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;pick=m}else pick=c;const y=new Float32Array(n);let o=0;for(const z of buf){y.set(z[pick],o);o+=z[pick].length}
      const k=peaksOf(y.subarray(Math.round(rate*(end?.045:.035))),rate,...lim());
      if(!end){if(k.length){now=k[0].f;spec=k.spec;needle()}return}
