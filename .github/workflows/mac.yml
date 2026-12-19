@@ -1,0 +1,36 @@
+name: App de Mac
+on:
+  push:
+    branches: [main]
+    paths: ['mac/**', 'index.html', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: mac/build.sh
+      - name: Teste com interface virtual de 16 entradas
+        continue-on-error: true
+        run: |
+          brew install --cask blackhole-16ch || true
+          brew install sox || true
+          sudo killall coreaudiod || true; sleep 4
+          python3 mac/sinal.py
+          (build/Afinador.app/Contents/MacOS/Afinador --teste > teste.txt 2>&1) & P=$!
+          sleep 6.5; AUDIODEV="BlackHole 16ch" play -q aprender.wav || true
+          sleep 3; AUDIODEV="BlackHole 16ch" play -q parafusos.wav || true
+          for i in $(seq 25); do kill -0 $P 2>/dev/null || break; sleep 1; done; kill $P 2>/dev/null || true
+          cat teste.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: teste, path: "teste.*", if-no-files-found: ignore }
+      - name: Publica o app
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp teste.txt build/ 2>/dev/null || echo "sem teste" > build/teste.txt
+          gh release delete mac -y --cleanup-tag 2>/dev/null || true
+          gh release create mac build/Afinador-Mac.zip build/teste.txt $(ls teste.png 2>/dev/null) --title "Afinador para Mac" --notes "App para Macs com Apple Silicon. Baixe Afinador-Mac.zip."

@@ -143,7 +143,7 @@ let S=DEF(),P,hist=[],cand=[],ac,now=null,spec=null;
 const fmt=f=>f>=100?Math.round(f):f.toFixed(1).replace('.',','),act=()=>[...S.toms.slice().sort((a,b)=>a.d-b.d),S.snares.find(s=>s.id===S.sn),S.kick],cur=()=>act().find(d=>d.id===S.cur)||act()[0];
 const isS=d=>S.snares.includes(d),name=d=>d===S.kick?'Bumbo '+d.d+'"':isS(d)?'Caixa':(d.d>=14?'Surdo ':'Tom ')+d.d+'"';
 const R=id=>S.read[id]??={b:[],r:[],c:null},avg=a=>{const v=a.filter(Boolean);return v.length?v.reduce((x,y)=>x+y)/v.length:0},tgt=()=>S.side==='c'?P[cur().id].f:P[cur().id][S.side];
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},snap=()=>{hist.push(JSON.stringify(S.read)+'|'+JSON.stringify(S.cal));if(hist.length>40)hist.shift()};
+const save=()=>{const j=JSON.stringify(S);window.webkit?.messageHandlers?.nativo?.postMessage({cmd:'salvar',dados:j});try{localStorage.setItem(KEY,j)}catch(e){}},snap=()=>{hist.push(JSON.stringify(S.read)+'|'+JSON.stringify(S.cal));if(hist.length>40)hist.shift()};
 const cls=p=>Math.abs(p)<=1.5?'ok':p<0?'low':'high',COL={ok:'#16794a',low:'#1667c9',high:'#b84a00'},pct=p=>(p>0?'+':'')+p.toFixed(1).replace('.',',')+'%';
 const say=t=>$('msg').textContent=t;
 function next(){const q=seq(cur().l,S.star);S.sel=q[(q.indexOf(S.sel)+1)%q.length]}
@@ -236,39 +236,45 @@ const slot=d=>isS(d)?'sn':d.id,chan=()=>{const c=S.ch[slot(cur())];return live&&
 function chui(){const N=live?live.N:0,d=cur();$('chbox').hidden=!live||(N<3&&!/tascam|us-?\d|interface|usb/i.test(live.label));if($('chbox').hidden)return;
  if($('bars').children.length!==N)$('bars').innerHTML=Array.from({length:N},(_,i)=>`<div><i></i>${i+1}</div>`).join('');
  [...$('bars').children].forEach((b,i)=>b.className=i===(queue?-1:chan())?'on':'');
- $('chmsg').textContent=N<3?'Este navegador só entregou '+N+(N>1?' entradas':' entrada')+' da interface. Para usar todas, abra este mesmo endereço no Firefox.':queue?'Bata uma vez no centro: '+name(queue[0])+'.':chan()==null?name(d)+' ainda sem entrada: uso a mais alta.':'Ouvindo só a entrada '+(chan()+1)+', '+name(d)+'.';
+ $('chmsg').textContent=N<3?'Este navegador só entregou '+N+(N>1?' entradas':' entrada')+' da interface. Para usar todas, use o app de Mac ou abra este endereço no Firefox.':queue?'Bata uma vez no centro: '+name(queue[0])+'.':chan()==null?name(d)+' ainda sem entrada: uso a mais alta.':'Ouvindo só a entrada '+(chan()+1)+', '+name(d)+'.';
  $('chs').hidden=$('learn').hidden=N<3;$('learn').textContent=queue?'Cancelar detecção':'Detectar batendo em cada tambor';
  $('chs').innerHTML=act().map(x=>`<label class="f">${name(x)}<select id="ch-${slot(x)}" data-ch="${slot(x)}">${opts([['','Mais alta'],...Array.from({length:N},(_,i)=>[i,'Entrada '+(i+1)])],S.ch[slot(x)]??'')}</select></label>`).join('')}
 $('chs').onchange=e=>{const k=e.target.dataset.ch;if(e.target.value==='')delete S.ch[k];else S.ch[k]=+e.target.value;save();chui()};
 $('learn').onclick=()=>{queue=queue?null:act();say('');chui()};
 function learned(i){const d=queue.shift(),o=act().find(x=>x!==d&&S.ch[slot(x)]===i);S.ch[slot(d)]=i;say(name(d)+': entrada '+(i+1)+'.'+(o?' Atenção: é a mesma entrada de '+name(o)+'. Confira abaixo.':''));if(!queue.length){queue=null;say($('msg').textContent+' Todos os tambores associados.')}save();chui()}
-async function start(id){stop();try{try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:32},...(id?{deviceId:{exact:id}}:{})}}),tr=s.getAudioTracks()[0],set=tr.getSettings();
+function engine(N,rate){let buf=null,n=0,tick=0,pick=0;const fl=new Float32Array(N).fill(.003),sum=new Float32Array(N);const bar=$('lvl').firstElementChild;$('lvl').hidden=false;const pc=q=>Math.max(0,Math.min(100,(20*Math.log10(q+1e-6)+60)*1.8));
+ return X=>{const Q=X.map(x=>{let q=0;for(const v of x)q+=v*v;return Math.sqrt(q/x.length)});
+   const top=()=>Q.reduce((m,q,i)=>q>Q[m]?i:m,0),c=queue?null:chan(),k0=buf?pick:c??top();
+   if(tick++%2===0){bar.style.width=pc(Q[k0])+'%';if(!$('chbox').hidden){const B=$('bars').children;for(let i=0;i<B.length&&i<N;i++)B[i].firstChild.style.height=pc(Q[i])*.42+'px'}}
+   if(ac&&ac.currentTime<quiet){buf=null;live.busy=false;return}
+   if(buf){const x=X[pick];buf.push(X);n+=x.length;for(let i=0;i<N;i++)sum[i]+=Q[i]*Q[i];
+    if(queue){if(n>rate*.5){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);buf=null;live.busy=false;learned(m)}return}
+    const end=n>rate*.66;if(end||(n>rate*.15&&(N>2||tick%3===0))){if(c==null){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;pick=m}else pick=c;const y=new Float32Array(n);let o=0;for(const z of buf){y.set(z[pick],o);o+=z[pick].length}
+     const k=peaksOf(y.subarray(Math.round(rate*(end?.045:.035))),rate,...lim());
+     if(!end){if(k.length){now=k[0].f;spec=k.spec;needle()}return}
+     buf=null;live.busy=false;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);
+     if(k.length){snap();lastSel=S.sel;put(k[0].f,k);say((S.side==='c'?'Centro':'Parafuso '+(S.sel+1))+': '+fmt(k[0].f)+' Hz'+(N>2?' (entrada '+(pick+1)+')':''));if(S.side!=='c'&&S.auto)next();draw()}}}
+   else if(Q[k0]>Math.max(.008,fl[k0]*5)){pick=k0;sum.fill(0);buf=[X];n=X[0].length;live.busy=true}else for(let i=0;i<N;i++)fl[i]=fl[i]*.95+Q[i]*.05};}
+// App de Mac: o áudio vem do macOS, com todas as entradas da interface
+const NAT=window.webkit?.messageHandlers?.nativo,nat=(cmd,x)=>NAT.postMessage({cmd,...x});let feedN=null;
+window.nativoInicio=(N,rate,label,devs,id)=>{live={N,label,nativo:true};feedN=engine(N,rate);$('live').textContent='Desligar microfone';say('Ouvindo '+label+', '+N+(N>1?' entradas.':' entrada.')+' Bata no ponto marcado em amarelo.');$('dev').innerHTML=opts(devs.map(d=>[d.id,d.nome.replace(/[<>&"]/g,'')+' ('+d.n+')']),id);$('devrow').hidden=devs.length<2;chui()};
+window.nativoErro=t=>{stop();say(t)};
+window.nativoAudio=(b64,N)=>{if(!feedN||!live)return;const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);const v=new Int16Array(u.buffer),F=v.length/N|0;feedN(Array.from({length:N},(_,c)=>{const x=new Float32Array(F);for(let i=0;i<F;i++)x[i]=v[i*N+c]/32768;return x}))};
+async function start(id){stop();if(NAT)return nat('iniciar',{id:id?+id:0});try{try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:32},...(id?{deviceId:{exact:id}}:{})}}),tr=s.getAudioTracks()[0],set=tr.getSettings();
   let a,src=null;
   for(const q of[0,48000,44100,96000]){ // taxa diferente da interface pode recusar ou travar: tenta a próxima
    let t;try{t=q?new AudioContext({sampleRate:q}):ctx();const m=t.createMediaStreamSource(s);if(await Promise.race([t.resume().then(()=>1),new Promise(r=>setTimeout(r,1800))])&&t.state==='running'){a=t;src=m;break}}catch(x){}
    try{t?.close()}catch(x){}if(t===ac)ac=null}
   if(!src){s.getTracks().forEach(t=>t.stop());throw Error('audio')}ac=a;
   const N=Math.max(1,Math.min(32,set.channelCount||2)),p=a.createScriptProcessor(N>2?4096:1024,N,1);p.channelCount=N;p.channelCountMode='explicit';p.channelInterpretation='discrete';
-  let buf=null,n=0,tick=0,pick=0;const fl=new Float32Array(N).fill(.003),sum=new Float32Array(N);const bar=$('lvl').firstElementChild;$('lvl').hidden=false;const pc=q=>Math.max(0,Math.min(100,(20*Math.log10(q+1e-6)+60)*1.8));
-  live={s,src,p,N,label:tr.label};p.onaudioprocess=e=>{const X=[],Q=[];for(let c=0;c<N;c++){const x=new Float32Array(e.inputBuffer.getChannelData(c));let q=0;for(const v of x)q+=v*v;X.push(x);Q.push(Math.sqrt(q/x.length))}
-   const top=()=>Q.reduce((m,q,i)=>q>Q[m]?i:m,0),c=queue?null:chan(),k0=buf?pick:c??top();
-   if(tick++%2===0){bar.style.width=pc(Q[k0])+'%';if(!$('chbox').hidden){const B=$('bars').children;for(let i=0;i<B.length&&i<N;i++)B[i].firstChild.style.height=pc(Q[i])*.42+'px'}}
-   if(a.currentTime<quiet){buf=null;live.busy=false;return}
-   if(buf){const x=X[pick];buf.push(X);n+=x.length;for(let i=0;i<N;i++)sum[i]+=Q[i]*Q[i];
-    if(queue){if(n>a.sampleRate*.5){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);buf=null;live.busy=false;learned(m)}return}
-    const end=n>a.sampleRate*.66;if(end||(n>a.sampleRate*.15&&(N>2||tick%3===0))){if(c==null){let m=0;for(let i=1;i<N;i++)if(sum[i]>sum[m])m=i;pick=m}else pick=c;const y=new Float32Array(n);let o=0;for(const z of buf){y.set(z[pick],o);o+=z[pick].length}
-     const k=peaksOf(y.subarray(Math.round(a.sampleRate*(end?.045:.035))),a.sampleRate,...lim());
-     if(!end){if(k.length){now=k[0].f;spec=k.spec;needle()}return}
-     buf=null;live.busy=false;for(let i=0;i<N;i++)fl[i]=Math.max(fl[i],Q[i]);
-     if(k.length){snap();lastSel=S.sel;put(k[0].f,k);say((S.side==='c'?'Centro':'Parafuso '+(S.sel+1))+': '+fmt(k[0].f)+' Hz'+(N>2?' (entrada '+(pick+1)+')':''));if(S.side!=='c'&&S.auto)next();draw()}}}
-   else if(Q[k0]>Math.max(.008,fl[k0]*5)){pick=k0;sum.fill(0);buf=[X];n=X[0].length;live.busy=true}else for(let i=0;i<N;i++)fl[i]=fl[i]*.95+Q[i]*.05};
+  live={s,src,p,N,label:tr.label};const feed=engine(N,a.sampleRate);p.onaudioprocess=e=>feed(Array.from({length:N},(_,c)=>new Float32Array(e.inputBuffer.getChannelData(c))));
   src.connect(p);p.connect(a.destination);$('live').textContent='Desligar microfone';try{live.lock=await navigator.wakeLock?.request('screen')}catch(e){}say('Ouvindo. Bata no ponto marcado em amarelo.');
   const D=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');$('dev').innerHTML=D.map((d,i)=>{const o=new Option(d.label||'Entrada '+(i+1),d.deviceId);if(d.deviceId===s.getAudioTracks()[0].getSettings().deviceId)o.setAttribute('selected','');return o.outerHTML}).join('');$('devrow').hidden=D.length<2;chui()}
  catch(e){live=null;say(''+(e.name==='NotAllowedError'?'O microfone está bloqueado para este site. No iPhone: toque no ícone à esquerda do endereço, Ajustes do Site, Microfone, Permitir. No Chrome: ícone ao lado do endereço.':'Nenhum microfone respondeu. Confira a entrada de áudio.')+'')}}
-function stop(){if(!live)return;live.p.onaudioprocess=null;live.p.disconnect();live.src.disconnect();live.s.getTracks().forEach(t=>t.stop());live.lock?.release?.();live=null;queue=null;$('chbox').hidden=true;$('lvl').hidden=true;$('live').textContent='Ligar microfone'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();endLoop()}});
+function stop(){if(!live)return;if(live.nativo){nat('parar');feedN=null}else{live.p.onaudioprocess=null;live.p.disconnect();live.src.disconnect();live.s.getTracks().forEach(t=>t.stop());live.lock?.release?.()}live=null;queue=null;$('chbox').hidden=true;$('lvl').hidden=true;$('live').textContent='Ligar microfone'}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!NAT){stop();endLoop()}});
 $('live').onclick=()=>{if(live){stop();say('')}else start()};$('dev').onchange=e=>start(e.target.value);
-let framed=true;try{framed=self!==top}catch(e){}if(!framed&&navigator.mediaDevices?.getUserMedia){$('live').hidden=false;$('recl').hidden=true}else $('frame').hidden=false;
-const boot=d=>{try{const s=d&&d.S||JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.toms)S={...DEF(),...s}}catch(e){}config();stored();draw()};
+let framed=true;try{framed=self!==top}catch(e){}if(NAT||!framed&&navigator.mediaDevices?.getUserMedia){$('live').hidden=false;$('recl').hidden=true}else $('frame').hidden=false;
+const boot=d=>{try{const s=d&&d.S||JSON.parse(window.__salvo||localStorage.getItem(KEY)||'null');if(s&&s.toms)S={...DEF(),...s}}catch(e){}config();stored();draw()};
 const h=window.claude?.hot;h?.snapshot?.(()=>({S}));if(h?.ready)h.ready(boot);else boot(h?.data);
 }</script><script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script></body></html>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Afinador</string>
+<key>CFBundleDisplayName</key><string>Afinador</string>
+<key>CFBundleIdentifier</key><string>io.github.luizpiovesana-mkt.afinador</string>
+<key>CFBundleExecutable</key><string>Afinador</string>
+<key>CFBundleIconFile</key><string>Afinador</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>O Afinador ouve as batidas para medir a nota de cada tambor. O áudio não sai do seu Mac.</string>
+</dict></plist>
